@@ -5,6 +5,13 @@ import io.javalin.websocket.WsConfig;
 import io.javalin.websocket.WsMessageContext;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
+import dataaccess.AuthDAO;
+import dataaccess.GameDAO;
+import dataaccess.DataAccessException;
+import model.AuthData;
+import model.GameData;
+import websocket.messages.LoadGameMessage;
+import websocket.messages.NotificationMessage;
 
 public class WebSocketHandler {
 
@@ -12,6 +19,14 @@ public class WebSocketHandler {
 
     private final ConnectionManager connections =
             new ConnectionManager();
+
+    private final AuthDAO auths;
+    private final GameDAO games;
+
+    public WebSocketHandler(AuthDAO auths, GameDAO games) {
+        this.auths = auths;
+        this.games = games;
+    }
 
     public void configure(WsConfig ws) {
         ws.onMessage(this::handleMessage);
@@ -30,15 +45,77 @@ public class WebSocketHandler {
             }
 
             switch (command.getCommandType()) {
-                case CONNECT -> sendError(ctx, "CONNECT not implemented");
+                case CONNECT -> connect(ctx, command);
                 case MAKE_MOVE -> sendError(ctx, "MAKE_MOVE not implemented");
                 case LEAVE -> sendError(ctx, "LEAVE not implemented");
                 case RESIGN -> sendError(ctx, "RESIGN not implemented");
             }
 
+        } catch (DataAccessException e) {
+            sendError(ctx, "Database operation failed");
         } catch (RuntimeException e) {
             sendError(ctx, "Unable to process command");
         }
+    }
+
+    private void connect(WsMessageContext ctx,
+                         UserGameCommand command)
+            throws DataAccessException {
+
+        if (command.getAuthToken() == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        AuthData auth = auths.getAuth(command.getAuthToken());
+
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        Integer gameID = command.getGameID();
+
+        if (gameID == null) {
+            sendError(ctx, "Invalid game ID");
+            return;
+        }
+
+        GameData game = games.getGame(gameID);
+
+        if (game == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+
+        connections.remove(ctx);
+        connections.add(gameID, ctx);
+
+        connections.send(ctx, new LoadGameMessage(game.game()));
+
+        String role = getPlayerRole(username, game);
+
+        connections.broadcast(
+                gameID,
+                new NotificationMessage(
+                        username + " connected as " + role
+                ),
+                ctx
+        );
+    }
+
+    private String getPlayerRole(String username, GameData game) {
+        if (username.equals(game.whiteUsername())) {
+            return "WHITE";
+        }
+
+        if (username.equals(game.blackUsername())) {
+            return "BLACK";
+        }
+
+        return "an observer";
     }
 
     private void sendError(WsMessageContext ctx, String message) {

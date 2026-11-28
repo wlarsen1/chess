@@ -83,7 +83,8 @@ public class Server {
 
         javalin.put("/game", gameHandler::joinGame);
 
-        WebSocketHandler webSocketHandler = new WebSocketHandler();
+        WebSocketHandler webSocketHandler =
+                new WebSocketHandler(auths, games);
         javalin.ws("/ws", webSocketHandler::configure);
     }
 
