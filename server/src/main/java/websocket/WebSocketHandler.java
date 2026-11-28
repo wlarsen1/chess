@@ -12,6 +12,10 @@ import model.AuthData;
 import model.GameData;
 import websocket.messages.LoadGameMessage;
 import websocket.messages.NotificationMessage;
+import chess.ChessGame;
+import chess.ChessMove;
+import chess.InvalidMoveException;
+import websocket.commands.MakeMoveCommand;
 
 public class WebSocketHandler {
 
@@ -46,7 +50,10 @@ public class WebSocketHandler {
 
             switch (command.getCommandType()) {
                 case CONNECT -> connect(ctx, command);
-                case MAKE_MOVE -> sendError(ctx, "MAKE_MOVE not implemented");
+                case MAKE_MOVE -> makeMove(
+                        ctx,
+                        gson.fromJson(ctx.message(), MakeMoveCommand.class)
+                );
                 case LEAVE -> sendError(ctx, "LEAVE not implemented");
                 case RESIGN -> sendError(ctx, "RESIGN not implemented");
             }
@@ -101,6 +108,110 @@ public class WebSocketHandler {
                 gameID,
                 new NotificationMessage(
                         username + " connected as " + role
+                ),
+                ctx
+        );
+    }
+
+    private synchronized void makeMove(
+            WsMessageContext ctx,
+            MakeMoveCommand command)
+            throws DataAccessException {
+
+        if (command.getAuthToken() == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        AuthData auth = auths.getAuth(command.getAuthToken());
+
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        Integer gameID = command.getGameID();
+
+        if (gameID == null) {
+            sendError(ctx, "Invalid game ID");
+            return;
+        }
+
+        GameData gameData = games.getGame(gameID);
+
+        if (gameData == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+        ChessGame game = gameData.game();
+
+        ChessGame.TeamColor playerColor =
+                getPlayerColor(username, gameData);
+
+        if (playerColor == null) {
+            sendError(ctx, "Observers cannot make moves");
+            return;
+        }
+
+        if (playerColor != game.getTeamTurn()) {
+            sendError(ctx, "It is not your turn");
+            return;
+        }
+
+        ChessMove move = command.getMove();
+
+        if (move == null ||
+                move.getStartPosition() == null ||
+                move.getEndPosition() == null) {
+            sendError(ctx, "Invalid move");
+            return;
+        }
+
+        try {
+            game.makeMove(move);
+        } catch (InvalidMoveException e) {
+            sendError(ctx, e.getMessage());
+            return;
+        }
+
+        games.updateGame(gameData);
+
+        broadcastMove(gameID, ctx, username, game, move);
+    }
+
+    private ChessGame.TeamColor getPlayerColor(
+            String username, GameData game) {
+
+        if (username.equals(game.whiteUsername())) {
+            return ChessGame.TeamColor.WHITE;
+        }
+
+        if (username.equals(game.blackUsername())) {
+            return ChessGame.TeamColor.BLACK;
+        }
+
+        return null;
+    }
+
+    private void broadcastMove(
+            int gameID,
+            WsMessageContext ctx,
+            String username,
+            ChessGame game,
+            ChessMove move) {
+
+        connections.broadcast(
+                gameID,
+                new LoadGameMessage(game),
+                null
+        );
+
+        connections.broadcast(
+                gameID,
+                new NotificationMessage(
+                        username + " moved " + move
                 ),
                 ctx
         );
