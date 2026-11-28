@@ -11,6 +11,7 @@ import service.ClearService;
 import service.ServiceException;
 import service.UserService;
 import service.GameService;
+import websocket.WebSocketHandler;
 
 import java.util.Map;
 
@@ -81,6 +82,9 @@ public class Server {
         javalin.get("/game", gameHandler::listGames);
 
         javalin.put("/game", gameHandler::joinGame);
+
+        WebSocketHandler webSocketHandler = new WebSocketHandler();
+        javalin.ws("/ws", webSocketHandler::configure);
     }
 
     public int run(int desiredPort) {
