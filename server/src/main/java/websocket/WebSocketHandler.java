@@ -10,8 +10,12 @@ public class WebSocketHandler {
 
     private final Gson gson = new Gson();
 
+    private final ConnectionManager connections =
+            new ConnectionManager();
+
     public void configure(WsConfig ws) {
         ws.onMessage(this::handleMessage);
+        ws.onClose(ctx -> connections.remove(ctx));
     }
 
     private void handleMessage(WsMessageContext ctx) {
@@ -38,6 +42,6 @@ public class WebSocketHandler {
     }
 
     private void sendError(WsMessageContext ctx, String message) {
-        ctx.send(gson.toJson(new ErrorMessage(message)));
+        connections.send(ctx, new ErrorMessage(message));
     }
 }
