@@ -54,7 +54,7 @@ public class WebSocketHandler {
                         ctx,
                         gson.fromJson(ctx.message(), MakeMoveCommand.class)
                 );
-                case LEAVE -> sendError(ctx, "LEAVE not implemented");
+                case LEAVE -> leave(ctx, command);
                 case RESIGN -> sendError(ctx, "RESIGN not implemented");
             }
 
@@ -179,6 +179,77 @@ public class WebSocketHandler {
         games.updateGame(gameData);
 
         broadcastMove(gameID, ctx, username, game, move);
+    }
+
+    private synchronized void leave(
+            WsMessageContext ctx,
+            UserGameCommand command)
+            throws DataAccessException {
+
+        if (command.getAuthToken() == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        AuthData auth = auths.getAuth(command.getAuthToken());
+
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        Integer gameID = command.getGameID();
+
+        if (gameID == null) {
+            sendError(ctx, "Invalid game ID");
+            return;
+        }
+
+        GameData gameData = games.getGame(gameID);
+
+        if (gameData == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+
+        removePlayer(username, gameData);
+
+        connections.remove(gameID, ctx);
+
+        connections.broadcast(
+                gameID,
+                new NotificationMessage(
+                        username + " left the game"
+                ),
+                ctx
+        );
+    }
+
+    private void removePlayer(String username, GameData game)
+            throws DataAccessException {
+
+        String whiteUsername = game.whiteUsername();
+        String blackUsername = game.blackUsername();
+
+        if (username.equals(whiteUsername)) {
+            whiteUsername = null;
+        } else if (username.equals(blackUsername)) {
+            blackUsername = null;
+        } else {
+            return;
+        }
+
+        GameData updatedGame = new GameData(
+                game.gameID(),
+                whiteUsername,
+                blackUsername,
+                game.gameName(),
+                game.game()
+        );
+
+        games.updateGame(updatedGame);
     }
 
     private ChessGame.TeamColor getPlayerColor(
