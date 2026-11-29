@@ -55,7 +55,7 @@ public class WebSocketHandler {
                         gson.fromJson(ctx.message(), MakeMoveCommand.class)
                 );
                 case LEAVE -> leave(ctx, command);
-                case RESIGN -> sendError(ctx, "RESIGN not implemented");
+                case RESIGN -> resign(ctx, command);
             }
 
         } catch (DataAccessException e) {
@@ -224,6 +224,67 @@ public class WebSocketHandler {
                         username + " left the game"
                 ),
                 ctx
+        );
+    }
+
+    private synchronized void resign(
+            WsMessageContext ctx,
+            UserGameCommand command)
+            throws DataAccessException {
+
+        if (command.getAuthToken() == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        AuthData auth = auths.getAuth(command.getAuthToken());
+
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        Integer gameID = command.getGameID();
+
+        if (gameID == null) {
+            sendError(ctx, "Invalid game ID");
+            return;
+        }
+
+        GameData gameData = games.getGame(gameID);
+
+        if (gameData == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+
+        ChessGame.TeamColor playerColor =
+                getPlayerColor(username, gameData);
+
+        if (playerColor == null) {
+            sendError(ctx, "Observers cannot resign");
+            return;
+        }
+
+        ChessGame game = gameData.game();
+
+        if (game.isGameOver()) {
+            sendError(ctx, "Game is already over");
+            return;
+        }
+
+        game.setGameOver(true);
+
+        games.updateGame(gameData);
+
+        connections.broadcast(
+                gameID,
+                new NotificationMessage(
+                        username + " resigned"
+                ),
+                null
         );
     }
 

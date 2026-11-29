@@ -14,6 +14,7 @@ public class ChessGame {
 
     private ChessBoard board;
     private TeamColor teamTurn;
+    private boolean gameOver;
 
     public ChessGame() {
         board = new ChessBoard();
@@ -33,6 +34,15 @@ public class ChessGame {
      *
      * @param team the team whose turn it is
      */
+
+    public boolean isGameOver() {
+        return gameOver;
+    }
+
+    public void setGameOver(boolean gameOver) {
+        this.gameOver = gameOver;
+    }
+
     public void setTeamTurn(TeamColor team) {
 
         this.teamTurn = team;
@@ -86,6 +96,10 @@ public class ChessGame {
      * @throws InvalidMoveException if move is invalid
      */
     public void makeMove(ChessMove move) throws InvalidMoveException {
+        if (gameOver) {
+            throw new InvalidMoveException("Game is over");
+        }
+
         ChessPiece piece = board.getPiece(move.getStartPosition());
         if (piece == null) {
             throw new InvalidMoveException("No piece at " + move.getStartPosition());
@@ -221,12 +235,14 @@ public class ChessGame {
             return false;
         }
         ChessGame that = (ChessGame) o;
-        return teamTurn == that.teamTurn && Objects.equals(board, that.board);
+        return teamTurn == that.teamTurn
+                && gameOver == that.gameOver
+                && Objects.equals(board, that.board);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(board, teamTurn);
+        return Objects.hash(board, teamTurn, gameOver);
     }
 
     @Override
