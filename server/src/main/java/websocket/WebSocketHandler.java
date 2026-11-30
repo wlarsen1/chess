@@ -176,9 +176,49 @@ public class WebSocketHandler {
             return;
         }
 
+        String statusMessage = evaluateGameStatus(gameData);
+
         games.updateGame(gameData);
 
         broadcastMove(gameID, ctx, username, game, move);
+
+        if (statusMessage != null) {
+            connections.broadcast(
+                    gameID,
+                    new NotificationMessage(statusMessage),
+                    null
+            );
+        }
+    }
+
+    private String evaluateGameStatus(GameData gameData) {
+
+        ChessGame game = gameData.game();
+        ChessGame.TeamColor currentTurn = game.getTeamTurn();
+
+        String username = currentTurn == ChessGame.TeamColor.WHITE
+                ? gameData.whiteUsername()
+                : gameData.blackUsername();
+
+        if (username == null) {
+            username = currentTurn.toString();
+        }
+
+        if (game.isInCheckmate(currentTurn)) {
+            game.setGameOver(true);
+            return username + " is in checkmate";
+        }
+
+        if (game.isInStalemate(currentTurn)) {
+            game.setGameOver(true);
+            return "Game ended in stalemate";
+        }
+
+        if (game.isInCheck(currentTurn)) {
+            return username + " is in check";
+        }
+
+        return null;
     }
 
     private synchronized void leave(
