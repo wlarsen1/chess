@@ -16,6 +16,7 @@ import chess.ChessGame;
 import chess.ChessMove;
 import chess.InvalidMoveException;
 import websocket.commands.MakeMoveCommand;
+import io.javalin.websocket.WsContext;
 
 public class WebSocketHandler {
 
@@ -36,7 +37,55 @@ public class WebSocketHandler {
         ws.onConnect(ctx -> ctx.enableAutomaticPings());
 
         ws.onMessage(this::handleMessage);
-        ws.onClose(ctx -> connections.remove(ctx));
+        ws.onClose(this::handleDisconnect);
+    }
+
+    private synchronized void handleDisconnect(WsContext ctx) {
+
+        ConnectionManager.SessionInfo session =
+                connections.remove(ctx);
+
+        if (session == null) {
+            return;
+        }
+
+        int gameID = session.gameID();
+        String username = session.username();
+
+        // Don't remove the player if they have another active connection.
+        if (connections.hasConnection(gameID, username)) {
+            return;
+        }
+
+        try {
+            GameData gameData = games.getGame(gameID);
+
+            if (gameData == null) {
+                return;
+            }
+
+            boolean wasPlayer =
+                    username.equals(gameData.whiteUsername()) ||
+                            username.equals(gameData.blackUsername());
+
+            if (wasPlayer) {
+                removePlayer(username, gameData);
+            }
+
+            connections.broadcast(
+                    gameID,
+                    new NotificationMessage(
+                            username + " disconnected"
+                    ),
+                    null
+            );
+
+        } catch (DataAccessException e) {
+            System.err.println(
+                    "Failed to clean up disconnected player: "
+                            + e.getMessage()
+            );
+        }
     }
 
     private void handleMessage(WsMessageContext ctx) {
@@ -100,8 +149,7 @@ public class WebSocketHandler {
         String username = auth.username();
 
         connections.remove(ctx);
-        connections.add(gameID, ctx);
-
+        connections.add(gameID, username, ctx);
         connections.send(ctx, new LoadGameMessage(game.game()));
 
         String role = getPlayerRole(username, game);

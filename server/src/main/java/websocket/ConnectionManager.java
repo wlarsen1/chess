@@ -12,28 +12,69 @@ public class ConnectionManager {
     private final Map<Integer, Map<String, WsContext>> connections =
             new ConcurrentHashMap<>();
 
+    private final Map<String, SessionInfo> sessions =
+            new ConcurrentHashMap<>();
+
     private final Gson gson = new Gson();
 
-    public void add(int gameID, WsContext ctx) {
+    public record SessionInfo(int gameID, String username) {}
+
+    public void add(int gameID, String username, WsContext ctx) {
         connections.computeIfAbsent(
                 gameID, id -> new ConcurrentHashMap<>()
         ).put(ctx.sessionId(), ctx);
+
+        sessions.put(
+                ctx.sessionId(),
+                new SessionInfo(gameID, username)
+        );
     }
 
-    public void remove(int gameID, WsContext ctx) {
+    public SessionInfo remove(int gameID, WsContext ctx) {
+        SessionInfo info = sessions.get(ctx.sessionId());
+
+        if (info != null && info.gameID() == gameID) {
+            sessions.remove(ctx.sessionId(), info);
+        } else {
+            info = null;
+        }
+
+        removeConnection(gameID, ctx);
+        return info;
+    }
+
+    public SessionInfo remove(WsContext ctx) {
+        SessionInfo info = sessions.remove(ctx.sessionId());
+
+        if (info != null) {
+            removeConnection(info.gameID(), ctx);
+        } else {
+            for (Integer gameID : connections.keySet()) {
+                removeConnection(gameID, ctx);
+            }
+        }
+
+        return info;
+    }
+
+    private void removeConnection(int gameID, WsContext ctx) {
         Map<String, WsContext> gameConnections =
                 connections.get(gameID);
 
         if (gameConnections != null) {
             gameConnections.remove(ctx.sessionId());
+
+            if (gameConnections.isEmpty()) {
+                connections.remove(gameID, gameConnections);
+            }
         }
     }
 
-    public void remove(WsContext ctx) {
-        for (Map<String, WsContext> gameConnections :
-                connections.values()) {
-            gameConnections.remove(ctx.sessionId());
-        }
+    public boolean hasConnection(int gameID, String username) {
+        return sessions.values().stream().anyMatch(
+                session -> session.gameID() == gameID
+                        && session.username().equals(username)
+        );
     }
 
     public void send(WsContext ctx, ServerMessage message) {
