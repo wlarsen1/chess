@@ -7,15 +7,23 @@ import model.GameData;
 import java.util.List;
 import chess.ChessBoard;
 import chess.ChessGame.TeamColor;
-
+import client.WebSocketCommunicator;
+import client.ServerMessageObserver;
+import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
+import websocket.messages.LoadGameMessage;
+import websocket.messages.ErrorMessage;
+import websocket.messages.NotificationMessage;
 import java.util.Locale;
 import java.util.Scanner;
 
-public class ConsoleUI {
+public class ConsoleUI implements ServerMessageObserver {
 
     private final ServerFacade facade;
     private AuthData session;
     private List<GameData> listedGames = List.of();
+    private WebSocketCommunicator webSocket;
+    private TeamColor playerColor = TeamColor.WHITE;
 
     public ConsoleUI(ServerFacade facade) {
         this.facade = facade;
@@ -194,7 +202,7 @@ public class ConsoleUI {
 
         System.out.println("Joined " + game.gameName() + " as "
                 + color.name().toLowerCase(Locale.ROOT) + ".");
-        printStartingBoard(color);
+        connectToGame(game, color);
     }
 
     private void observeGame(String[] tokens) throws ServerException {
@@ -211,7 +219,51 @@ public class ConsoleUI {
         GameData game = selectListedGame(tokens[1]);
 
         System.out.println("Observing " + game.gameName() + ".");
-        printStartingBoard(TeamColor.WHITE);
+        connectToGame(game, TeamColor.WHITE);
+    }
+
+    private void connectToGame(GameData game, TeamColor perspective) {
+        playerColor = perspective;
+
+        webSocket = new WebSocketCommunicator(8080, this);
+
+        try {
+            webSocket.connect();
+
+            UserGameCommand command = new UserGameCommand(
+                    UserGameCommand.CommandType.CONNECT,
+                    session.authToken(),
+                    game.gameID()
+            );
+
+            webSocket.sendCommand(command);
+
+        } catch (RuntimeException e) {
+            System.out.println("Unable to connect to game: " + e.getMessage());
+            webSocket = null;
+        }
+    }
+
+    @Override
+    public void notify(ServerMessage message) {
+
+        if (message instanceof LoadGameMessage loadMessage) {
+
+            System.out.println("\nGame board updated:");
+
+            System.out.print(BoardRenderer.render(
+                    loadMessage.getGame().getBoard(),
+                    playerColor
+            ));
+
+        } else if (message instanceof ErrorMessage error) {
+
+            System.out.println(error.getErrorMessage());
+
+        } else if (message instanceof NotificationMessage notification) {
+
+            System.out.println(notification.getMessage());
+        }
     }
 
     private GameData selectListedGame(String input) throws ServerException {
