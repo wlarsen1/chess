@@ -24,6 +24,7 @@ public class ConsoleUI implements ServerMessageObserver {
     private List<GameData> listedGames = List.of();
     private WebSocketCommunicator webSocket;
     private TeamColor playerColor = TeamColor.WHITE;
+    private volatile ChessBoard currentBoard;
 
     public ConsoleUI(ServerFacade facade) {
         this.facade = facade;
@@ -60,6 +61,9 @@ public class ConsoleUI implements ServerMessageObserver {
 
     private boolean handleCommand(String input) throws ServerException {
         String[] tokens = input.split("\\s+");
+        if (webSocket != null) {
+            return handleGameplayCommand(tokens);
+        }
         String command = tokens[0].toLowerCase(Locale.ROOT);
 
         switch (command) {
@@ -86,6 +90,43 @@ public class ConsoleUI implements ServerMessageObserver {
             case "observe" -> observeGame(tokens);
             default -> System.out.println(
                     "Unknown command. Type help to see available commands."
+            );
+        }
+
+        return false;
+    }
+
+    private boolean handleGameplayCommand(String[] tokens) {
+        String command = tokens[0].toLowerCase(Locale.ROOT);
+
+        switch (command) {
+            case "help" -> {
+                if (tokens.length == 1) {
+                    printGameplayHelp();
+                } else {
+                    System.out.println("Usage: help");
+                }
+            }
+
+            case "redraw" -> {
+                if (tokens.length == 1) {
+                    redrawBoard();
+                } else {
+                    System.out.println("Usage: redraw");
+                }
+            }
+
+            case "quit" -> {
+                if (tokens.length == 1) {
+                    webSocket.close();
+                    System.out.println("Goodbye!");
+                    return true;
+                }
+                System.out.println("Usage: quit");
+            }
+
+            default -> System.out.println(
+                    "Unknown gameplay command. Type help for available commands."
             );
         }
 
@@ -249,12 +290,10 @@ public class ConsoleUI implements ServerMessageObserver {
 
         if (message instanceof LoadGameMessage loadMessage) {
 
-            System.out.println("\nGame board updated:");
+            currentBoard = loadMessage.getGame().getBoard();
 
-            System.out.print(BoardRenderer.render(
-                    loadMessage.getGame().getBoard(),
-                    playerColor
-            ));
+            System.out.println("\nGame board updated:");
+            redrawBoard();
 
         } else if (message instanceof ErrorMessage error) {
 
@@ -262,7 +301,7 @@ public class ConsoleUI implements ServerMessageObserver {
 
         } else if (message instanceof NotificationMessage notification) {
 
-            System.out.println(notification.getMessage());
+            System.out.println("\n" + notification.getMessage());
         }
     }
 
@@ -289,6 +328,27 @@ public class ConsoleUI implements ServerMessageObserver {
         ChessBoard board = new ChessBoard();
         board.resetBoard();
         System.out.print(BoardRenderer.render(board, perspective));
+    }
+
+    private void printGameplayHelp() {
+        System.out.println("\nGameplay commands:");
+        System.out.println("  help - show gameplay commands");
+        System.out.println("  redraw - redraw the chessboard");
+        System.out.println("  quit - exit the program");
+    }
+
+    private void redrawBoard() {
+        if (currentBoard == null) {
+            System.out.println("The game board has not been received yet.");
+            return;
+        }
+
+        System.out.println("\nCurrent game board:");
+
+        System.out.print(BoardRenderer.render(
+                currentBoard,
+                playerColor
+        ));
     }
 
     private void printHelp() {

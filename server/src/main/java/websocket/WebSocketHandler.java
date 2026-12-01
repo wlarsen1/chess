@@ -33,6 +33,8 @@ public class WebSocketHandler {
     }
 
     public void configure(WsConfig ws) {
+        ws.onConnect(ctx -> ctx.enableAutomaticPings());
+
         ws.onMessage(this::handleMessage);
         ws.onClose(ctx -> connections.remove(ctx));
     }

@@ -138,7 +138,10 @@ public class WebSocketCommunicator implements WebSocket.Listener {
         this.webSocket = null;
 
         observer.notify(
-                new NotificationMessage("Disconnected from the game.")
+                new NotificationMessage(
+                        "Disconnected from game. Code: "
+                                + statusCode + ", Reason: " + reason
+                )
         );
 
         return null;
