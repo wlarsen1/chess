@@ -16,6 +16,10 @@ import websocket.messages.ErrorMessage;
 import websocket.messages.NotificationMessage;
 import java.util.Locale;
 import java.util.Scanner;
+import chess.ChessMove;
+import chess.ChessPosition;
+import chess.ChessPiece;
+import websocket.commands.MakeMoveCommand;
 
 public class ConsoleUI implements ServerMessageObserver {
 
@@ -25,6 +29,8 @@ public class ConsoleUI implements ServerMessageObserver {
     private WebSocketCommunicator webSocket;
     private TeamColor playerColor = TeamColor.WHITE;
     private volatile ChessBoard currentBoard;
+    private Integer currentGameID;
+    private boolean observing;
 
     public ConsoleUI(ServerFacade facade) {
         this.facade = facade;
@@ -100,6 +106,7 @@ public class ConsoleUI implements ServerMessageObserver {
         String command = tokens[0].toLowerCase(Locale.ROOT);
 
         switch (command) {
+
             case "help" -> {
                 if (tokens.length == 1) {
                     printGameplayHelp();
@@ -116,21 +123,154 @@ public class ConsoleUI implements ServerMessageObserver {
                 }
             }
 
+            case "move" -> makeMove(tokens);
+
+            case "leave" -> leaveGame(tokens);
+
+            case "resign" -> resignGame(tokens);
+
             case "quit" -> {
                 if (tokens.length == 1) {
                     webSocket.close();
                     System.out.println("Goodbye!");
                     return true;
                 }
+
                 System.out.println("Usage: quit");
             }
 
             default -> System.out.println(
-                    "Unknown gameplay command. Type help for available commands."
+                    "Unknown gameplay command. Type help for commands."
             );
         }
 
         return false;
+    }
+
+    private void makeMove(String[] tokens) {
+
+        if (tokens.length != 3 && tokens.length != 4) {
+            System.out.println(
+                    "Usage: move <start> <end> [promotion]"
+            );
+            return;
+        }
+
+        if (observing) {
+            System.out.println("Observers cannot make moves.");
+            return;
+        }
+
+        try {
+            ChessPosition start = parsePosition(tokens[1]);
+            ChessPosition end = parsePosition(tokens[2]);
+
+            ChessPiece.PieceType promotion = null;
+
+            if (tokens.length == 4) {
+                promotion = parsePromotion(tokens[3]);
+            }
+
+            ChessMove move = new ChessMove(
+                    start,
+                    end,
+                    promotion
+            );
+
+            webSocket.sendCommand(
+                    new MakeMoveCommand(
+                            session.authToken(),
+                            currentGameID,
+                            move
+                    )
+            );
+
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    private ChessPosition parsePosition(String square) {
+
+        if (!square.matches("(?i)[a-h][1-8]")) {
+            throw new IllegalArgumentException(
+                    "Invalid position. Use coordinates like e2 or e4."
+            );
+        }
+
+        int column = Character.toLowerCase(square.charAt(0)) - 'a' + 1;
+        int row = square.charAt(1) - '0';
+
+        return new ChessPosition(row, column);
+    }
+
+    private ChessPiece.PieceType parsePromotion(String piece) {
+
+        return switch (piece.toUpperCase(Locale.ROOT)) {
+            case "Q", "QUEEN" -> ChessPiece.PieceType.QUEEN;
+            case "R", "ROOK" -> ChessPiece.PieceType.ROOK;
+            case "B", "BISHOP" -> ChessPiece.PieceType.BISHOP;
+            case "N", "KNIGHT" -> ChessPiece.PieceType.KNIGHT;
+
+            default -> throw new IllegalArgumentException(
+                    "Promotion must be queen, rook, bishop, or knight."
+            );
+        };
+    }
+
+    private void leaveGame(String[] tokens) {
+
+        if (tokens.length != 1) {
+            System.out.println("Usage: leave");
+            return;
+        }
+
+        try {
+            webSocket.sendCommand(
+                    new UserGameCommand(
+                            UserGameCommand.CommandType.LEAVE,
+                            session.authToken(),
+                            currentGameID
+                    )
+            );
+
+            webSocket.close();
+
+            webSocket = null;
+            currentGameID = null;
+            currentBoard = null;
+            observing = false;
+
+            System.out.println("You left the game.");
+
+        } catch (RuntimeException e) {
+            System.out.println(
+                    "Unable to leave game: " + e.getMessage()
+            );
+        }
+    }
+
+    private void resignGame(String[] tokens) {
+
+        if (tokens.length != 1) {
+            System.out.println("Usage: resign");
+            return;
+        }
+
+        if (observing) {
+            System.out.println("Observers cannot resign.");
+            return;
+        }
+
+        webSocket.sendCommand(
+                new UserGameCommand(
+                        UserGameCommand.CommandType.RESIGN,
+                        session.authToken(),
+                        currentGameID
+                )
+        );
+
+        System.out.println("Resignation submitted.");
     }
 
     private void register(String[] tokens) throws ServerException {
@@ -243,7 +383,7 @@ public class ConsoleUI implements ServerMessageObserver {
 
         System.out.println("Joined " + game.gameName() + " as "
                 + color.name().toLowerCase(Locale.ROOT) + ".");
-        connectToGame(game, color);
+        connectToGame(game, color, false);
     }
 
     private void observeGame(String[] tokens) throws ServerException {
@@ -252,19 +392,42 @@ public class ConsoleUI implements ServerMessageObserver {
             return;
         }
 
-        if (tokens.length != 2) {
-            System.out.println("Usage: observe <game number>");
+        if (tokens.length != 2 && tokens.length != 3) {
+            System.out.println("Usage: observe <game number> [white|black]");
             return;
+        }
+
+        TeamColor perspective = TeamColor.WHITE;
+
+        if (tokens.length == 3) {
+            perspective = switch (tokens[2].toLowerCase(Locale.ROOT)) {
+                case "white" -> TeamColor.WHITE;
+                case "black" -> TeamColor.BLACK;
+                default -> throw new ServerException(
+                        "Choose white or black."
+                );
+            };
         }
 
         GameData game = selectListedGame(tokens[1]);
 
-        System.out.println("Observing " + game.gameName() + ".");
-        connectToGame(game, TeamColor.WHITE);
+        System.out.println(
+                "Observing " + game.gameName() + " from "
+                        + perspective.name().toLowerCase(Locale.ROOT)
+                        + "'s perspective."
+        );
+
+        connectToGame(game, perspective, true);
     }
 
-    private void connectToGame(GameData game, TeamColor perspective) {
+    private void connectToGame(
+            GameData game,
+            TeamColor perspective,
+            boolean isObserving) {
+
         playerColor = perspective;
+        currentGameID = game.gameID();
+        observing = isObserving;
 
         webSocket = new WebSocketCommunicator(8080, this);
 
@@ -280,8 +443,12 @@ public class ConsoleUI implements ServerMessageObserver {
             webSocket.sendCommand(command);
 
         } catch (RuntimeException e) {
-            System.out.println("Unable to connect to game: " + e.getMessage());
+            System.out.println(
+                    "Unable to connect to game: " + e.getMessage()
+            );
+
             webSocket = null;
+            currentGameID = null;
         }
     }
 
@@ -331,9 +498,13 @@ public class ConsoleUI implements ServerMessageObserver {
     }
 
     private void printGameplayHelp() {
+
         System.out.println("\nGameplay commands:");
-        System.out.println("  help - show gameplay commands");
+        System.out.println("  move <start> <end> - make a chess move");
         System.out.println("  redraw - redraw the chessboard");
+        System.out.println("  leave - leave the game");
+        System.out.println("  resign - resign from the game");
+        System.out.println("  help - show gameplay commands");
         System.out.println("  quit - exit the program");
     }
 
@@ -361,7 +532,9 @@ public class ConsoleUI implements ServerMessageObserver {
             System.out.println("  create <game name> - create a game");
             System.out.println("  list - show available games");
             System.out.println("  join <game number> <white|black> - play a game");
-            System.out.println("  observe <game number> - view a game");
+            System.out.println(
+                    "  observe <game number> [white|black] - view a game"
+            );
             System.out.println("  logout - sign out");
         }
 
