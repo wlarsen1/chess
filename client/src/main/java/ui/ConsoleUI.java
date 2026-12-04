@@ -165,6 +165,28 @@ public class ConsoleUI implements ServerMessageObserver {
             ChessPosition start = parsePosition(tokens[1]);
             ChessPosition end = parsePosition(tokens[2]);
 
+// Check whether the pawn needs to be promoted
+            ChessPiece piece = currentBoard.getPiece(start);
+
+            if (piece != null && piece.getPieceType() == ChessPiece.PieceType.PAWN) {
+
+                boolean promotionNeeded =
+                        (piece.getTeamColor() == TeamColor.WHITE && end.getRow() == 8)
+                                || (piece.getTeamColor() == TeamColor.BLACK && end.getRow() == 1);
+
+                if (promotionNeeded && tokens.length == 3) {
+                    System.out.println("Your pawn is reaching the opposite side of the board!");
+                    System.out.println("You must choose a piece to promote it to.");
+                    System.out.println("Add a third argument to your move command:");
+                    System.out.println("  Q - Queen");
+                    System.out.println("  R - Rook");
+                    System.out.println("  B - Bishop");
+                    System.out.println("  N - Knight");
+                    System.out.println("Example: move c7 c8 Q");
+                    return;
+                }
+            }
+
             ChessPiece.PieceType promotion = null;
 
             if (tokens.length == 4) {
@@ -378,6 +400,8 @@ public class ConsoleUI implements ServerMessageObserver {
             default -> throw new ServerException("Choose white or black.");
         };
 
+        listedGames = facade.listGames(session.authToken());
+
         GameData game = selectListedGame(tokens[1]);
         facade.joinGame(session.authToken(), color.name(), game.gameID());
 
@@ -396,6 +420,8 @@ public class ConsoleUI implements ServerMessageObserver {
             System.out.println("Usage: observe <game number>");
             return;
         }
+
+        listedGames = facade.listGames(session.authToken());
 
         GameData game = selectListedGame(tokens[1]);
 

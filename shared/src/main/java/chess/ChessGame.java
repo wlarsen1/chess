@@ -29,12 +29,6 @@ public class ChessGame {
         return teamTurn;
     }
 
-    /**
-     * Sets which teams turn it is
-     *
-     * @param team the team whose turn it is
-     */
-
     public boolean isGameOver() {
         return gameOver;
     }
@@ -42,6 +36,13 @@ public class ChessGame {
     public void setGameOver(boolean gameOver) {
         this.gameOver = gameOver;
     }
+
+
+    /**
+     * Sets which teams turn it is
+     *
+     * @param team the team whose turn it is
+     */
 
     public void setTeamTurn(TeamColor team) {
 
@@ -109,12 +110,38 @@ public class ChessGame {
         }
 
         Collection<ChessMove> valid = validMoves(move.getStartPosition());
+
         if (!valid.contains(move)) {
-            throw new InvalidMoveException("Illegal move: " + move);
+
+            // Check whether the move is otherwise valid but leaves
+            // the player's own king in check.
+            if (piece.pieceMoves(board, move.getStartPosition()).contains(move)) {
+
+                ChessBoard testBoard = board.copy();
+                applyMove(testBoard, move);
+
+                if (isInCheck(testBoard, piece.getTeamColor())) {
+                    throw new InvalidMoveException(
+                            "You cannot make a move that leaves your own king in check."
+                    );
+                }
+            }
+
+            throw new InvalidMoveException(
+                    "Illegal move: " +
+                            formatPosition(move.getStartPosition()) +
+                            " -> " +
+                            formatPosition(move.getEndPosition())
+            );
         }
 
         applyMove(board, move);
         teamTurn = (teamTurn == TeamColor.WHITE) ? TeamColor.BLACK : TeamColor.WHITE;
+    }
+
+    private String formatPosition(ChessPosition position) {
+        char column = (char) ('a' + position.getColumn() - 1);
+        return String.format("%c%d", column, position.getRow());
     }
 
     /**
