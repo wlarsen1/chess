@@ -392,32 +392,16 @@ public class ConsoleUI implements ServerMessageObserver {
             return;
         }
 
-        if (tokens.length != 2 && tokens.length != 3) {
-            System.out.println("Usage: observe <game number> [white|black]");
+        if (tokens.length != 2) {
+            System.out.println("Usage: observe <game number>");
             return;
-        }
-
-        TeamColor perspective = TeamColor.WHITE;
-
-        if (tokens.length == 3) {
-            perspective = switch (tokens[2].toLowerCase(Locale.ROOT)) {
-                case "white" -> TeamColor.WHITE;
-                case "black" -> TeamColor.BLACK;
-                default -> throw new ServerException(
-                        "Choose white or black."
-                );
-            };
         }
 
         GameData game = selectListedGame(tokens[1]);
 
-        System.out.println(
-                "Observing " + game.gameName() + " from "
-                        + perspective.name().toLowerCase(Locale.ROOT)
-                        + "'s perspective."
-        );
+        System.out.println("Observing " + game.gameName() + ".");
 
-        connectToGame(game, perspective, true);
+        connectToGame(game, TeamColor.WHITE, true);
     }
 
     private void connectToGame(
@@ -533,7 +517,7 @@ public class ConsoleUI implements ServerMessageObserver {
             System.out.println("  list - show available games");
             System.out.println("  join <game number> <white|black> - play a game");
             System.out.println(
-                    "  observe <game number> [white|black] - view a game"
+                    "  observe <game number> - view a game"
             );
             System.out.println("  logout - sign out");
         }

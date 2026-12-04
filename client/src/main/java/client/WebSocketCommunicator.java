@@ -137,12 +137,13 @@ public class WebSocketCommunicator implements WebSocket.Listener {
 
         this.webSocket = null;
 
-        observer.notify(
-                new NotificationMessage(
-                        "Disconnected from game. Code: "
-                                + statusCode + ", Reason: " + reason
-                )
-        );
+        if (statusCode != WebSocket.NORMAL_CLOSURE) {
+            observer.notify(
+                    new NotificationMessage(
+                            "Disconnected from game."
+                    )
+            );
+        }
 
         return null;
     }
