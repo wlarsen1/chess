@@ -28,6 +28,12 @@ public class WebSocketHandler {
     private final AuthDAO auths;
     private final GameDAO games;
 
+    private record GameRequest(
+            AuthData auth,
+            int gameID,
+            GameData gameData
+    ) {}
+
     public WebSocketHandler(AuthDAO auths, GameDAO games) {
         this.auths = auths;
         this.games = games;
@@ -88,6 +94,40 @@ public class WebSocketHandler {
         }
     }
 
+    private GameRequest validateGameRequest(
+            WsMessageContext ctx,
+            UserGameCommand command
+    ) throws DataAccessException {
+
+        if (command.getAuthToken() == null) {
+            sendError(ctx, "Invalid auth token");
+            return null;
+        }
+
+        AuthData auth = auths.getAuth(command.getAuthToken());
+
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return null;
+        }
+
+        Integer gameID = command.getGameID();
+
+        if (gameID == null) {
+            sendError(ctx, "Invalid game ID");
+            return null;
+        }
+
+        GameData gameData = games.getGame(gameID);
+
+        if (gameData == null) {
+            sendError(ctx, "Game not found");
+            return null;
+        }
+
+        return new GameRequest(auth, gameID, gameData);
+    }
+
     private void handleMessage(WsMessageContext ctx) {
         try {
             UserGameCommand command = gson.fromJson(
@@ -120,32 +160,15 @@ public class WebSocketHandler {
                          UserGameCommand command)
             throws DataAccessException {
 
-        if (command.getAuthToken() == null) {
-            sendError(ctx, "Invalid auth token");
+        GameRequest request = validateGameRequest(ctx, command);
+
+        if (request == null) {
             return;
         }
 
-        AuthData auth = auths.getAuth(command.getAuthToken());
-
-        if (auth == null) {
-            sendError(ctx, "Invalid auth token");
-            return;
-        }
-
-        Integer gameID = command.getGameID();
-
-        if (gameID == null) {
-            sendError(ctx, "Invalid game ID");
-            return;
-        }
-
-        GameData game = games.getGame(gameID);
-
-        if (game == null) {
-            sendError(ctx, "Game not found");
-            return;
-        }
-
+        AuthData auth = request.auth();
+        int gameID = request.gameID();
+        GameData game = request.gameData();
         String username = auth.username();
 
         connections.remove(ctx);
@@ -168,31 +191,15 @@ public class WebSocketHandler {
             MakeMoveCommand command)
             throws DataAccessException {
 
-        if (command.getAuthToken() == null) {
-            sendError(ctx, "Invalid auth token");
+        GameRequest request = validateGameRequest(ctx, command);
+
+        if (request == null) {
             return;
         }
 
-        AuthData auth = auths.getAuth(command.getAuthToken());
-
-        if (auth == null) {
-            sendError(ctx, "Invalid auth token");
-            return;
-        }
-
-        Integer gameID = command.getGameID();
-
-        if (gameID == null) {
-            sendError(ctx, "Invalid game ID");
-            return;
-        }
-
-        GameData gameData = games.getGame(gameID);
-
-        if (gameData == null) {
-            sendError(ctx, "Game not found");
-            return;
-        }
+        AuthData auth = request.auth();
+        int gameID = request.gameID();
+        GameData gameData = request.gameData();
 
         String username = auth.username();
         ChessGame game = gameData.game();
@@ -276,31 +283,15 @@ public class WebSocketHandler {
             UserGameCommand command)
             throws DataAccessException {
 
-        if (command.getAuthToken() == null) {
-            sendError(ctx, "Invalid auth token");
+        GameRequest request = validateGameRequest(ctx, command);
+
+        if (request == null) {
             return;
         }
 
-        AuthData auth = auths.getAuth(command.getAuthToken());
-
-        if (auth == null) {
-            sendError(ctx, "Invalid auth token");
-            return;
-        }
-
-        Integer gameID = command.getGameID();
-
-        if (gameID == null) {
-            sendError(ctx, "Invalid game ID");
-            return;
-        }
-
-        GameData gameData = games.getGame(gameID);
-
-        if (gameData == null) {
-            sendError(ctx, "Game not found");
-            return;
-        }
+        AuthData auth = request.auth();
+        int gameID = request.gameID();
+        GameData gameData = request.gameData();
 
         String username = auth.username();
 
@@ -322,31 +313,15 @@ public class WebSocketHandler {
             UserGameCommand command)
             throws DataAccessException {
 
-        if (command.getAuthToken() == null) {
-            sendError(ctx, "Invalid auth token");
+        GameRequest request = validateGameRequest(ctx, command);
+
+        if (request == null) {
             return;
         }
 
-        AuthData auth = auths.getAuth(command.getAuthToken());
-
-        if (auth == null) {
-            sendError(ctx, "Invalid auth token");
-            return;
-        }
-
-        Integer gameID = command.getGameID();
-
-        if (gameID == null) {
-            sendError(ctx, "Invalid game ID");
-            return;
-        }
-
-        GameData gameData = games.getGame(gameID);
-
-        if (gameData == null) {
-            sendError(ctx, "Game not found");
-            return;
-        }
+        AuthData auth = request.auth();
+        int gameID = request.gameID();
+        GameData gameData = request.gameData();
 
         String username = auth.username();
 

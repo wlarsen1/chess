@@ -16,10 +16,6 @@ import websocket.messages.ErrorMessage;
 import websocket.messages.NotificationMessage;
 import java.util.Locale;
 import java.util.Scanner;
-import chess.ChessMove;
-import chess.ChessPosition;
-import chess.ChessPiece;
-import websocket.commands.MakeMoveCommand;
 
 public class ConsoleUI implements ServerMessageObserver {
 
@@ -123,7 +119,13 @@ public class ConsoleUI implements ServerMessageObserver {
                 }
             }
 
-            case "move" -> makeMove(tokens);
+            case "move" -> new MoveCommandHandler(
+                    webSocket,
+                    session.authToken(),
+                    currentGameID,
+                    currentBoard,
+                    observing
+            ).makeMove(tokens);
 
             case "leave" -> leaveGame(tokens);
 
@@ -145,99 +147,6 @@ public class ConsoleUI implements ServerMessageObserver {
         }
 
         return false;
-    }
-
-    private void makeMove(String[] tokens) {
-
-        if (tokens.length != 3 && tokens.length != 4) {
-            System.out.println(
-                    "Usage: move <start> <end> [promotion]"
-            );
-            return;
-        }
-
-        if (observing) {
-            System.out.println("Observers cannot make moves.");
-            return;
-        }
-
-        try {
-            ChessPosition start = parsePosition(tokens[1]);
-            ChessPosition end = parsePosition(tokens[2]);
-
-// Check whether the pawn needs to be promoted
-            ChessPiece piece = currentBoard.getPiece(start);
-
-            if (piece != null && piece.getPieceType() == ChessPiece.PieceType.PAWN) {
-
-                boolean promotionNeeded =
-                        (piece.getTeamColor() == TeamColor.WHITE && end.getRow() == 8)
-                                || (piece.getTeamColor() == TeamColor.BLACK && end.getRow() == 1);
-
-                if (promotionNeeded && tokens.length == 3) {
-                    System.out.println("Your pawn is reaching the opposite side of the board!");
-                    System.out.println("You must choose a piece to promote it to.");
-                    System.out.println("Add a third argument to your move command:");
-                    System.out.println("  Q - Queen");
-                    System.out.println("  R - Rook");
-                    System.out.println("  B - Bishop");
-                    System.out.println("  N - Knight");
-                    System.out.println("Example: move c7 c8 Q");
-                    return;
-                }
-            }
-
-            ChessPiece.PieceType promotion = null;
-
-            if (tokens.length == 4) {
-                promotion = parsePromotion(tokens[3]);
-            }
-
-            ChessMove move = new ChessMove(
-                    start,
-                    end,
-                    promotion
-            );
-
-            webSocket.sendCommand(
-                    new MakeMoveCommand(
-                            session.authToken(),
-                            currentGameID,
-                            move
-                    )
-            );
-
-        } catch (IllegalArgumentException e) {
-            System.out.println(e.getMessage());
-        }
-    }
-
-    private ChessPosition parsePosition(String square) {
-
-        if (!square.matches("(?i)[a-h][1-8]")) {
-            throw new IllegalArgumentException(
-                    "Invalid position. Use coordinates like e2 or e4."
-            );
-        }
-
-        int column = Character.toLowerCase(square.charAt(0)) - 'a' + 1;
-        int row = square.charAt(1) - '0';
-
-        return new ChessPosition(row, column);
-    }
-
-    private ChessPiece.PieceType parsePromotion(String piece) {
-
-        return switch (piece.toUpperCase(Locale.ROOT)) {
-            case "Q", "QUEEN" -> ChessPiece.PieceType.QUEEN;
-            case "R", "ROOK" -> ChessPiece.PieceType.ROOK;
-            case "B", "BISHOP" -> ChessPiece.PieceType.BISHOP;
-            case "N", "KNIGHT" -> ChessPiece.PieceType.KNIGHT;
-
-            default -> throw new IllegalArgumentException(
-                    "Promotion must be queen, rook, bishop, or knight."
-            );
-        };
     }
 
     private void leaveGame(String[] tokens) {
