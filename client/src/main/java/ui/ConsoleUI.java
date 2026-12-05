@@ -410,11 +410,6 @@ public class ConsoleUI implements ServerMessageObserver {
         return listedGames.get(gameNumber - 1);
     }
 
-    private void printStartingBoard(TeamColor perspective) {
-        ChessBoard board = new ChessBoard();
-        board.resetBoard();
-        System.out.print(BoardRenderer.render(board, perspective));
-    }
 
     private void printGameplayHelp() {
 
