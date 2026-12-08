@@ -335,6 +335,12 @@ public class WebSocketHandler {
 
         ChessGame game = gameData.game();
 
+        System.out.println(
+                "DEBUG: Resigning game " + gameID
+                        + " | Game over: " + game.isGameOver()
+                        + " | Username: " + username
+        );
+
         if (game.isGameOver()) {
             sendError(ctx, "Game is already over");
             return;
