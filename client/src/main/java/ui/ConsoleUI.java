@@ -16,6 +16,8 @@ import websocket.messages.ErrorMessage;
 import websocket.messages.NotificationMessage;
 import java.util.Locale;
 import java.util.Scanner;
+import chess.ChessGame;
+import chess.ChessPosition;
 
 public class ConsoleUI implements ServerMessageObserver {
 
@@ -52,7 +54,7 @@ public class ConsoleUI implements ServerMessageObserver {
             }
 
             try {
-                if (handleCommand(input)) {
+                if (handleCommand(input, scanner)) {
                     return;
                 }
             } catch (ServerException ex) {
@@ -61,10 +63,10 @@ public class ConsoleUI implements ServerMessageObserver {
         }
     }
 
-    private boolean handleCommand(String input) throws ServerException {
+    private boolean handleCommand(String input, Scanner scanner) throws ServerException {
         String[] tokens = input.split("\\s+");
         if (webSocket != null) {
-            return handleGameplayCommand(tokens);
+            return handleGameplayCommand(tokens, scanner);
         }
         String command = tokens[0].toLowerCase(Locale.ROOT);
 
@@ -98,7 +100,7 @@ public class ConsoleUI implements ServerMessageObserver {
         return false;
     }
 
-    private boolean handleGameplayCommand(String[] tokens) {
+    private boolean handleGameplayCommand(String[] tokens, Scanner scanner) {
         String command = tokens[0].toLowerCase(Locale.ROOT);
 
         switch (command) {
@@ -119,6 +121,8 @@ public class ConsoleUI implements ServerMessageObserver {
                 }
             }
 
+            case "highlight" -> highlightLegalMoves(tokens);
+
             case "move" -> new MoveCommandHandler(
                     webSocket,
                     session.authToken(),
@@ -129,7 +133,7 @@ public class ConsoleUI implements ServerMessageObserver {
 
             case "leave" -> leaveGame(tokens);
 
-            case "resign" -> resignGame(tokens);
+            case "resign" -> resignGame(tokens, scanner);
 
             case "quit" -> {
                 if (tokens.length == 1) {
@@ -181,7 +185,8 @@ public class ConsoleUI implements ServerMessageObserver {
         }
     }
 
-    private void resignGame(String[] tokens) {
+
+    private void resignGame(String[] tokens, Scanner scanner) {
 
         if (tokens.length != 1) {
             System.out.println("Usage: resign");
@@ -193,6 +198,31 @@ public class ConsoleUI implements ServerMessageObserver {
             return;
         }
 
+        // Ask for confirmation before resigning.
+        while (true) {
+            System.out.print("Are you sure you want to resign? (yes/no): ");
+
+            if (!scanner.hasNextLine()) {
+                System.out.println("Resignation canceled.");
+                return;
+            }
+
+            String confirmation = scanner.nextLine()
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+
+            if (confirmation.equals("yes") || confirmation.equals("y")) {
+                break;
+            }
+
+            if (confirmation.equals("no") || confirmation.equals("n")) {
+                System.out.println("Resignation canceled.");
+                return;
+            }
+
+            System.out.println("Please enter yes or no.");
+        }
+
         webSocket.sendCommand(
                 new UserGameCommand(
                         UserGameCommand.CommandType.RESIGN,
@@ -201,8 +231,9 @@ public class ConsoleUI implements ServerMessageObserver {
                 )
         );
 
-        System.out.println("Resignation submitted.");
+        System.out.println("Resignation request sent.");
     }
+
 
     private void register(String[] tokens) throws ServerException {
         if (session != null) {
@@ -416,11 +447,76 @@ public class ConsoleUI implements ServerMessageObserver {
         System.out.println("\nGameplay commands:");
         System.out.println("  move <start> <end> - make a chess move");
         System.out.println("  redraw - redraw the chessboard");
+        System.out.println("  highlight <position> - highlight legal moves for a piece");
         System.out.println("  leave - leave the game");
         System.out.println("  resign - resign from the game");
         System.out.println("  help - show gameplay commands");
         System.out.println("  quit - exit the program");
     }
+
+
+    private void highlightLegalMoves(String[] tokens) {
+
+        if (tokens.length != 2) {
+            System.out.println("Usage: highlight <position>");
+            return;
+        }
+
+        if (currentBoard == null) {
+            System.out.println("The game board has not been received yet.");
+            return;
+        }
+
+        String square = tokens[1].toLowerCase(Locale.ROOT);
+
+        if (!square.matches("[a-h][1-8]")) {
+            System.out.println(
+                    "Invalid position. Use coordinates like e2 or e4."
+            );
+            return;
+        }
+
+        int column = square.charAt(0) - 'a' + 1;
+        int row = square.charAt(1) - '0';
+
+        ChessPosition position =
+                new ChessPosition(row, column);
+
+        if (currentBoard.getPiece(position) == null) {
+            System.out.println("There is no chess piece at " + square + ".");
+            return;
+        }
+
+        // Create a temporary game to calculate legal moves.
+        ChessGame rules = new ChessGame();
+        rules.setBoard(currentBoard.copy());
+
+        // validMoves works regardless of whose turn it is.
+        var legalMoves = rules.validMoves(position);
+
+        System.out.println(
+                "\nLegal moves for the piece at " + square + ":"
+        );
+
+        System.out.println(
+                "Yellow = selected piece | Green = legal moves"
+        );
+
+        if (legalMoves.isEmpty()) {
+            System.out.println("This piece has no legal moves.");
+        }
+
+        // Only redraw the local client's board.
+        System.out.print(
+                BoardRenderer.render(
+                        currentBoard,
+                        playerColor,
+                        position,
+                        legalMoves
+                )
+        );
+    }
+
 
     private void redrawBoard() {
         if (currentBoard == null) {
