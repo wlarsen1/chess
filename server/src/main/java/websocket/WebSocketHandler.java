@@ -14,6 +14,7 @@ import websocket.messages.LoadGameMessage;
 import websocket.messages.NotificationMessage;
 import chess.ChessGame;
 import chess.ChessMove;
+import chess.ChessPosition;
 import chess.InvalidMoveException;
 import websocket.commands.MakeMoveCommand;
 import io.javalin.websocket.WsContext;
@@ -93,6 +94,15 @@ public class WebSocketHandler {
             );
         }
     }
+
+
+    private String positionToNotation(ChessPosition position) {
+        char file = (char) ('a' + position.getColumn() - 1);
+        int rank = position.getRow();
+
+        return "" + file + rank;
+    }
+
 
     private GameRequest validateGameRequest(
             WsMessageContext ctx,
@@ -398,6 +408,7 @@ public class WebSocketHandler {
         return null;
     }
 
+
     private void broadcastMove(
             int gameID,
             WsMessageContext ctx,
@@ -411,10 +422,21 @@ public class WebSocketHandler {
                 null
         );
 
+        String moveNotation =
+                positionToNotation(move.getStartPosition())
+                        + " -> "
+                        + positionToNotation(move.getEndPosition());
+
+        // Include the promoted piece when applicable.
+        if (move.getPromotionPiece() != null) {
+            moveNotation += "="
+                    + move.getPromotionPiece().name().charAt(0);
+        }
+
         connections.broadcast(
                 gameID,
                 new NotificationMessage(
-                        username + " moved " + move
+                        username + " moved " + moveNotation
                 ),
                 ctx
         );
