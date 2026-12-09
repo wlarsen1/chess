@@ -78,9 +78,10 @@ public class ConnectionManager {
     }
 
     public void send(WsContext ctx, ServerMessage message) {
-        ctx.send(gson.toJson(message));
+        if (ctx.session.isOpen()) {
+            ctx.send(gson.toJson(message));
+        }
     }
-
     public void broadcast(int gameID, ServerMessage message,
                           WsContext excludedClient) {
 
